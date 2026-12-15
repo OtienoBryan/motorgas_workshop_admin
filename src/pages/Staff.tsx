@@ -12,7 +12,7 @@ import {
   ChevronRight
 } from 'lucide-react'
 
-const STAFF_ROLES = ['staff', 'manager', 'executive']
+const STAFF_ROLES = ['staff', 'manager', 'executive', 'hr']
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100]
 
 // Avatar component for staff without images
@@ -929,7 +929,7 @@ const StaffPage: React.FC = () => {
                       >
                         <option value="">Select Role</option>
                         {STAFF_ROLES.map(r => (
-                          <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>
+                          <option key={r} value={r}>{r === 'hr' ? 'HR' : r.charAt(0).toUpperCase() + r.slice(1)}</option>
                         ))}
                       </select>
                     </div>
@@ -1128,7 +1128,7 @@ const StaffPage: React.FC = () => {
                         className="w-full px-2 py-1 text-[11px] border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-transparent"
                       >
                         {STAFF_ROLES.map(r => (
-                          <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>
+                          <option key={r} value={r}>{r === 'hr' ? 'HR' : r.charAt(0).toUpperCase() + r.slice(1)}</option>
                         ))}
                       </select>
                     </div>

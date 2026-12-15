@@ -346,6 +346,25 @@ export interface Region {
   status: number
 }
 
+export interface StaffNoticeInput {
+  title: string
+  body: string
+  priority: 'normal' | 'important'
+  station_id: number | null // null = all staff
+  pinned: boolean
+  expires_on: string | null
+  is_active: boolean
+}
+export interface StaffNotice extends StaffNoticeInput {
+  id: number
+  station_name: string | null
+  created_by_name: string | null
+  created_at: string // 'YYYY-MM-DD HH:mm:ss' (Nairobi)
+  updated_at: string
+  read_count: number
+  audience_count: number
+}
+
 export interface Station {
   id: number
   name: string
@@ -414,6 +433,7 @@ export interface Shift {
   pump_number: number
   checkoutLatitude: number | null
   checkoutLongitude: number | null
+  checkoutImageUrl?: string | null // check-out photo (staff check-in app)
   checkoutTime: string | null
   showUpdateLocation: number
   routeId: number | null
@@ -434,8 +454,102 @@ export interface StaffLeave {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   is_half_day: number
   approved_by: number | null
+  hr_approved_by?: number | null
+  hr_approved_at?: string | null
+  mgmt_approved_by?: number | null
+  mgmt_approved_at?: string | null
   applied_at: string
   updated_at: string
+}
+
+export interface LeaveType {
+  id: number
+  name: string
+  description: string | null
+  default_days: number | null
+  is_active: number
+}
+
+export interface EmployeeDocument {
+  id: number
+  staff_id: number
+  staff_name: string | null
+  doc_type: string
+  title: string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  expiry_date: string | null
+  notes: string | null
+  uploaded_by: number | null
+  created_at: string
+}
+
+export interface StaffContract {
+  id: number
+  staff_id: number
+  staff_name: string | null
+  staff_role: string | null
+  staff_active: boolean
+  contract_type: 'permanent' | 'fixed_term' | 'casual' | 'internship' | string
+  start_date: string
+  end_date: string | null
+  probation_end_date: string | null
+  probation_status: 'none' | 'in_progress' | 'extended' | 'confirmed' | 'failed' | string
+  status: 'active' | 'renewed' | 'ended' | 'terminated' | string
+  notes: string | null
+  document_id: number | null
+  days_to_end: number | null
+  days_to_probation_end: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateContractInput {
+  staff_id: number
+  contract_type: string
+  start_date: string
+  end_date?: string | null
+  probation_months?: number
+  probation_end_date?: string | null
+  notes?: string
+  document_id?: number | null
+}
+
+export type UpdateContractInput = Partial<Omit<CreateContractInput, 'staff_id' | 'probation_months'>> & { status?: string }
+
+export interface HrRecordsPermissions {
+  canView: boolean
+  canEdit: boolean
+}
+
+export interface PublicHoliday {
+  id: number
+  holiday_date: string // YYYY-MM-DD
+  name: string
+}
+
+/** Weekly schedule. Weekdays: 0 = Sunday … 6 = Saturday. days = full days off, half_days = half working days. */
+export interface RestDaysConfig {
+  default: number[]
+  default_half: number[]
+  staff: { staff_id: number; days: number[]; half_days: number[] }[]
+}
+
+export interface LeavePermissions {
+  canApprove: boolean
+  canManageTypes: boolean // HR or an approver: may edit leave types
+  exec: boolean // can sign the executive step (stored in hr_approved_by / hr_approved_at)
+  mgmt: boolean // can sign the management step (staff #30)
+  userId: number
+}
+
+export interface CreateStaffLeaveInput {
+  staff_id: number
+  leave_type_id: number
+  start_date: string
+  end_date: string
+  reason?: string
 }
 
 export interface SalesPosting {
@@ -2598,6 +2712,16 @@ class AdminApiService {
     }
   }
 
+  /** Post a check-in for a staff member (check-out is posted later). */
+  async postManualCheckIn(data: { staff_id: number; date: string; check_in_time: string; station_id?: number }): Promise<Shift> {
+    return this.request<Shift>('/shifts/manual', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  /** Post the check-out for an open shift. */
+  async postManualCheckOut(shiftId: number, data: { date: string; check_out_time: string }): Promise<Shift> {
+    return this.request<Shift>(`/shifts/${shiftId}/checkout`, { method: 'PATCH', body: JSON.stringify(data) })
+  }
+
   async getStaffLeaves(staffId?: number, startDate?: string, endDate?: string): Promise<StaffLeave[]> {
     console.log('🌴 [API] getStaffLeaves called')
     if (USE_MOCK_DATA) {
@@ -2616,6 +2740,208 @@ class AdminApiService {
       console.error('🌴 [API] getStaffLeaves failed:', error)
       return []
     }
+  }
+
+  async getLeaveTypes(): Promise<LeaveType[]> {
+    return this.request<LeaveType[]>('/staff-leaves/types')
+  }
+
+  /** Every leave type, including inactive ones (settings page). */
+  async getAllLeaveTypes(): Promise<LeaveType[]> {
+    return this.request<LeaveType[]>('/staff-leaves/types?all=1')
+  }
+
+  async createLeaveType(data: { name: string; description?: string; default_days: number }): Promise<LeaveType> {
+    return this.request<LeaveType>('/staff-leaves/types', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  async updateLeaveType(
+    id: number,
+    data: Partial<{ name: string; description: string; default_days: number; is_active: boolean }>,
+  ): Promise<LeaveType> {
+    return this.request<LeaveType>(`/staff-leaves/types/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+  }
+
+  /* ── staff notice board ── */
+
+  async getStaffNoticePermissions(): Promise<{ canManage: boolean }> {
+    try {
+      return await this.request<{ canManage: boolean }>('/staff-notices/permissions')
+    } catch {
+      return { canManage: false }
+    }
+  }
+
+  async getStaffNotices(): Promise<StaffNotice[]> {
+    return this.request<StaffNotice[]>('/staff-notices')
+  }
+
+  async createStaffNotice(data: StaffNoticeInput): Promise<{ id: number }> {
+    return this.request<{ id: number }>('/staff-notices', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  async updateStaffNotice(id: number, data: Partial<StaffNoticeInput>): Promise<{ id: number }> {
+    return this.request<{ id: number }>(`/staff-notices/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+  }
+
+  async deleteStaffNotice(id: number): Promise<void> {
+    await this.request(`/staff-notices/${id}`, { method: 'DELETE' })
+  }
+
+  /* ── employee documents ── */
+
+  async getHrRecordsPermissions(): Promise<HrRecordsPermissions> {
+    try {
+      return await this.request<HrRecordsPermissions>('/employee-documents/permissions')
+    } catch {
+      return { canView: false, canEdit: false }
+    }
+  }
+
+  async getEmployeeDocuments(staffId?: number): Promise<EmployeeDocument[]> {
+    return this.request<EmployeeDocument[]>(`/employee-documents${staffId ? `?staffId=${staffId}` : ''}`)
+  }
+
+  async getExpiringDocuments(days = 30): Promise<EmployeeDocument[]> {
+    return this.request<EmployeeDocument[]>(`/employee-documents/expiring?days=${days}`)
+  }
+
+  async uploadEmployeeDocument(data: {
+    file: File
+    staff_id: number
+    doc_type: string
+    title: string
+    expiry_date?: string
+    notes?: string
+  }): Promise<EmployeeDocument> {
+    const form = new FormData()
+    form.append('file', data.file)
+    form.append('staff_id', String(data.staff_id))
+    form.append('doc_type', data.doc_type)
+    form.append('title', data.title)
+    if (data.expiry_date) form.append('expiry_date', data.expiry_date)
+    if (data.notes) form.append('notes', data.notes)
+    return this.request<EmployeeDocument>('/employee-documents', { method: 'POST', body: form })
+  }
+
+  /** Edit details; expiry_date / notes = '' clears them; file (optional) replaces the stored file. */
+  async updateEmployeeDocument(
+    id: number,
+    data: { doc_type?: string; title?: string; expiry_date?: string; notes?: string; file?: File | null },
+  ): Promise<EmployeeDocument> {
+    const form = new FormData()
+    if (data.file) form.append('file', data.file)
+    for (const k of ['doc_type', 'title', 'expiry_date', 'notes'] as const) {
+      if (data[k] !== undefined) form.append(k, data[k] as string)
+    }
+    return this.request<EmployeeDocument>(`/employee-documents/${id}`, { method: 'PUT', body: form })
+  }
+
+  /** Signed link valid for a few minutes. */
+  async getEmployeeDocumentLink(id: number, download = false): Promise<{ url: string; file_name: string }> {
+    return this.request(`/employee-documents/${id}/link${download ? '?download=1' : ''}`)
+  }
+
+  async deleteEmployeeDocument(id: number): Promise<void> {
+    await this.request(`/employee-documents/${id}`, { method: 'DELETE' })
+  }
+
+  /* ── contracts & probation ── */
+
+  async getContracts(opts: { staffId?: number; history?: boolean } = {}): Promise<StaffContract[]> {
+    const q = new URLSearchParams()
+    if (opts.staffId) q.set('staffId', String(opts.staffId))
+    if (opts.history) q.set('history', '1')
+    const qs = q.toString()
+    return this.request<StaffContract[]>(`/staff-contracts${qs ? `?${qs}` : ''}`)
+  }
+
+  async getStaffWithoutContract(): Promise<{ id: number; name: string; role: string }[]> {
+    return this.request('/staff-contracts/without-contract')
+  }
+
+  async getContractAlerts(days = 30): Promise<{ expiring: StaffContract[]; probation: StaffContract[] }> {
+    return this.request(`/staff-contracts/alerts?days=${days}`)
+  }
+
+  async createContract(data: CreateContractInput): Promise<StaffContract> {
+    return this.request<StaffContract>('/staff-contracts', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  async updateContract(id: number, data: UpdateContractInput): Promise<StaffContract> {
+    return this.request<StaffContract>(`/staff-contracts/${id}`, { method: 'PUT', body: JSON.stringify(data) })
+  }
+
+  async contractProbationAction(id: number, data: { action: 'confirm' | 'extend' | 'fail'; new_end_date?: string; note?: string }): Promise<StaffContract> {
+    return this.request<StaffContract>(`/staff-contracts/${id}/probation`, { method: 'PATCH', body: JSON.stringify(data) })
+  }
+
+  async renewContract(id: number, data: { contract_type: string; start_date: string; end_date?: string | null; notes?: string }): Promise<StaffContract> {
+    return this.request<StaffContract>(`/staff-contracts/${id}/renew`, { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  async getHolidays(from?: string, to?: string): Promise<PublicHoliday[]> {
+    const qs = from && to ? `?from=${from}&to=${to}` : ''
+    return this.request<PublicHoliday[]>(`/work-calendar/holidays${qs}`)
+  }
+
+  async addHoliday(date: string, name: string): Promise<PublicHoliday> {
+    return this.request<PublicHoliday>('/work-calendar/holidays', { method: 'POST', body: JSON.stringify({ date, name }) })
+  }
+
+  async addKenyanHolidays(year: number): Promise<{ added: PublicHoliday[]; skipped: number }> {
+    return this.request(`/work-calendar/holidays/kenya/${year}`, { method: 'POST' })
+  }
+
+  async removeHoliday(id: number): Promise<void> {
+    await this.request(`/work-calendar/holidays/${id}`, { method: 'DELETE' })
+  }
+
+  async getRestDays(): Promise<RestDaysConfig> {
+    return this.request<RestDaysConfig>('/work-calendar/rest-days')
+  }
+
+  async setDefaultRestDays(days: number[], half_days: number[]): Promise<{ days: number[]; half_days: number[] }> {
+    return this.request('/work-calendar/rest-days/default', { method: 'PUT', body: JSON.stringify({ days, half_days }) })
+  }
+
+  /** days = null puts the person back on the company default. */
+  async setStaffRestDays(
+    staffId: number,
+    days: number[] | null,
+    half_days: number[] = [],
+  ): Promise<{ staff_id: number; days: number[]; half_days: number[]; usesDefault: boolean }> {
+    const body = days == null ? { days: null as number[] | null } : { days, half_days }
+    return this.request(`/work-calendar/rest-days/staff/${staffId}`, { method: 'PUT', body: JSON.stringify(body) })
+  }
+
+  async getWorkCalendarPermissions(): Promise<{ canEdit: boolean }> {
+    try {
+      return await this.request<{ canEdit: boolean }>('/work-calendar/permissions')
+    } catch {
+      return { canEdit: false }
+    }
+  }
+
+  async getLeavePermissions(): Promise<LeavePermissions> {
+    try {
+      return await this.request<LeavePermissions>('/staff-leaves/permissions')
+    } catch {
+      return { canApprove: false, canManageTypes: false, exec: false, mgmt: false, userId: 0 }
+    }
+  }
+
+  async createStaffLeave(data: CreateStaffLeaveInput): Promise<StaffLeave> {
+    return this.request<StaffLeave>('/staff-leaves', { method: 'POST', body: JSON.stringify(data) })
+  }
+
+  /** Short-lived link to a leave's attachment (HR / approvers only). */
+  async getLeaveAttachmentLink(id: number): Promise<{ url: string }> {
+    return this.request<{ url: string }>(`/staff-leaves/${id}/attachment`)
+  }
+
+  async updateStaffLeaveStatus(id: number, status: 'approved' | 'rejected'): Promise<StaffLeave> {
+    return this.request<StaffLeave>(`/staff-leaves/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
   }
 
   async getSalesPostings(stationId?: number): Promise<SalesPosting[]> {

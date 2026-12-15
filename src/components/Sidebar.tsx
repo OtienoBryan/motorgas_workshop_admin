@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
+import { homeRouteForRole } from '../utils/homeRoute'
 import {
   Home,
   Users,
@@ -15,7 +17,8 @@ import {
   ChevronRight,
   Truck,
   Wallet,
-  Fuel
+  Fuel,
+  Contact
 } from 'lucide-react'
 
 interface NavItem {
@@ -25,7 +28,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { name: 'Home', icon: Home, route: '/dashboard' },
+  { name: 'Home', icon: Home, route: '/dashboard' }, // replaced per role below
   { name: 'Clients', icon: Users, route: '/clients' },
   { name: 'Vehicles', icon: Car, route: '/vehicles' },
   { name: 'External Vehicles', icon: CarFront, route: '/external-vehicles' },
@@ -36,11 +39,15 @@ const navItems: NavItem[] = [
   { name: 'JobCards', icon: ClipboardList, route: '/job-cards' },
   { name: 'Payments', icon: Wallet, route: '/payments' },
   { name: 'Appointments', icon: CalendarClock, route: '/calendar' },
+  { name: 'HR', icon: Contact, route: '/hr' },
 ]
 
 const Sidebar: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
+  const { user } = useAuth()
+  const homeRoute = homeRouteForRole(user?.role)
+  const items = navItems.map((item) => (item.name === 'Home' ? { ...item, route: homeRoute } : item))
 
   return (
     <div
@@ -63,7 +70,7 @@ const Sidebar: React.FC = () => {
 
         {/* Nav items */}
         <nav className="flex-1 px-2 space-y-1">
-          {navItems.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon
             const isActive = location.pathname === item.route
             return (

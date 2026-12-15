@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { homeRouteForRole } from '../utils/homeRoute'
 import { useInactivity } from '../hooks/useInactivity'
 import Screensaver from './Screensaver'
 import Sidebar from './Sidebar'
@@ -19,8 +20,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const { user, logout } = useAuth()
   const location = useLocation()
   
-  const isExecutive = user?.role?.toLowerCase() === 'executive'
-  const homeRoute = isExecutive ? '/executive-dashboard' : '/dashboard'
+  const homeRoute = homeRouteForRole(user?.role)
   const isDashboard = location.pathname === homeRoute
 
   // Track inactivity - show screensaver after 20 minutes

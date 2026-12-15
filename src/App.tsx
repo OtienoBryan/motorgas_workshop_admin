@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { homeRouteForRole } from './utils/homeRoute'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import ExecutiveDashboard from './pages/ExecutiveDashboard'
@@ -62,6 +63,14 @@ import Accounts from './pages/Accounts'
 import Calendar from './pages/Calendar'
 import Attendance from './pages/Attendance'
 import WorkingDays from './pages/WorkingDays'
+import HrDashboard from './pages/HrDashboard'
+import Leaves from './pages/Leaves'
+import LeaveTypes from './pages/LeaveTypes'
+import WorkCalendar from './pages/WorkCalendar'
+import EmployeeDocuments from './pages/EmployeeDocuments'
+import StaffNotices from './pages/StaffNotices'
+import Contracts from './pages/Contracts'
+import LeaveReport from './pages/LeaveReport'
 import Layout from './components/Layout'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -89,7 +98,7 @@ function AppContent() {
     )
   }
 
-  const homeRoute = user?.role?.toLowerCase() === 'executive' ? '/executive-dashboard' : '/dashboard'
+  const homeRoute = homeRouteForRole(user?.role)
 
   return (
     <Routes>
@@ -134,6 +143,14 @@ function AppContent() {
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/attendance" element={<Attendance />} />
                 <Route path="/working-days" element={<WorkingDays />} />
+                <Route path="/hr" element={<HrDashboard />} />
+                <Route path="/leaves" element={<Leaves />} />
+                <Route path="/leave-types" element={<LeaveTypes />} />
+                <Route path="/work-calendar" element={<WorkCalendar />} />
+                <Route path="/employee-documents" element={<EmployeeDocuments />} />
+                <Route path="/staff-notices" element={<StaffNotices />} />
+                <Route path="/contracts" element={<Contracts />} />
+                <Route path="/leaves/report" element={<LeaveReport />} />
                 <Route path="/key-accounts/ledger" element={<KeyAccountLedgerReport />} />
                <Route path="/staff" element={<StaffPage />} />
                 <Route path="/employees" element={<Employees />} />

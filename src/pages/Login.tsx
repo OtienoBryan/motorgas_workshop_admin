@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { homeRouteForRole } from '../utils/homeRoute'
 import { Lock, Mail, AlertCircle, CheckCircle } from 'lucide-react'
 
 const Login: React.FC = () => {
@@ -90,8 +91,8 @@ const Login: React.FC = () => {
       const loggedInUser = await login(formData.email, formData.password)
       setSuccess('Login successful! Redirecting...')
       setRetryCount(0)
-      // Executives land on their own overview; everyone else goes to the normal dashboard
-      const destination = loggedInUser.role?.toLowerCase() === 'executive' ? '/executive-dashboard' : '/dashboard'
+      // Executives and HR land on their own dashboards; everyone else goes to the normal one
+      const destination = homeRouteForRole(loggedInUser.role)
       setTimeout(() => {
         navigate(destination, { replace: true })
       }, 1000)
@@ -130,7 +131,7 @@ const Login: React.FC = () => {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      const destination = user?.role?.toLowerCase() === 'executive' ? '/executive-dashboard' : '/dashboard'
+      const destination = homeRouteForRole(user?.role)
       navigate(destination, { replace: true })
     }
   }, [isAuthenticated, user, navigate])
